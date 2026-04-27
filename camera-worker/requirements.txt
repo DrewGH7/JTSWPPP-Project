@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+requests
+Pillow
+boto3
+python-dotenv
+pydantic
+pydantic-settings
+reolinkapi

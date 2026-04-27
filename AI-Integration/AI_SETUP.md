@@ -1,0 +1,147 @@
+# JT-SWPPP AI Audit Feature
+
+
+## Architecture Overview
+This feature introduces a "Human-in-the-Loop" AI workflow for SWPPP compliance inspections.
+* **Frontend:** Next.js / React (Handles user interaction and data editing)
+* **Backend:** Python / FastAPI (Handles AI communication and PDF generation)
+* **AI Model Path:** Gemini 2.5 is preferred by default when available, with GPT-4o retained as fallback (Analyzes site photos against `car_schema.json` rules)
+
+
+
+## Prerequisites & Environment Variables
+
+Before running the application, you must set up at least one supported model key.
+
+1. Navigate to the `AI-Integration` folder.
+2. Create a file named `.env`.
+3. Add one of the following lines to the file, replacing the placeholder with the actual key:
+
+`GEMINI_API_KEY="your_actual_api_key_here"`
+
+`OPENAI_API_KEY="your_actual_api_key_here"`
+
+*(Note: Do NOT commit the `.env` file to GitHub!)*
+
+## How to Run the Application
+
+Because this is a full-stack application, you must run the frontend and backend servers simultaneously in **two separate terminal windows**.
+
+### Terminal 1: Start the Python Backend
+
+Open a terminal and navigate to the main JT SWPPP folder.
+Create and activate a Python virtual environment:
+
+Windows PowerShell:
+`python -m venv .venv`
+`.\\.venv\\Scripts\\Activate.ps1`
+
+macOS/Linux:
+`python -m venv .venv`
+`source .venv/bin/activate`
+
+Install the Python dependencies:
+
+`pip install -r AI-Integration/requirements.txt`
+
+Install `wkhtmltopdf` and make sure it is on your `PATH`.
+
+This is required for `POST /generate-report`.
+
+Navigate into the backend folder: 
+cd AI-Integration
+
+Start the Uvicorn server:
+uvicorn api:app --reload --host 127.0.0.1 --port 8000
+The backend is now listening on http://127.0.0.1:8000
+
+### Terminal 2: Start the Next.js Frontend
+
+Open a second terminal window and navigate to the main JT SWPPP folder.
+
+In `.env.local`, set:
+
+`AI_WORKER_URL="http://127.0.0.1:8000"`
+
+Do not point `NEXT_PUBLIC_API_URL` at the AI worker. The app now proxies AI image analysis through its own `/api/audit-image` route.
+Start the development server (using npm, yarn, or pnpm):
+pnpm dev
+The frontend is now available at http://localhost:3000/audit
+
+## Railway Deployment Setup For Durable PDF Storage
+
+The app now persists generated report PDFs through server-side object storage. On Railway, the cleanest setup is to use a Railway storage bucket and let the web app talk to it through the S3 API.
+
+### 1. Create a bucket in Railway
+
+In the Railway project:
+1. Open the target environment.
+2. Go to `Data & storage`.
+3. Create a new `Storage bucket`.
+4. Name it something stable, for example `jt-swppp-artifacts`.
+
+Buckets are private by default. That is fine for this app because the web backend already proxies authenticated and public report access through its own routes.
+
+### 2. Expose bucket credentials to the web service
+
+Attach the bucket variables to the `web` service and map them into the env names expected by this repo.
+
+Recommended report bucket mappings on the `web` service:
+
+`REPORT_STORAGE_BUCKET=<Railway bucket name>`
+
+`REPORT_AWS_ACCESS_KEY_ID=<Railway bucket access key id>`
+
+`REPORT_AWS_SECRET_ACCESS_KEY=<Railway bucket secret access key>`
+
+`REPORT_AWS_REGION=<Railway bucket region>`
+
+`REPORT_S3_ENDPOINT_URL=<Railway bucket S3 endpoint>`
+
+`REPORT_S3_FORCE_PATH_STYLE=false`
+
+`REPORT_STORAGE_KEY_PREFIX=railway`
+
+The report artifact routes will use the `REPORT_*` variables first and fall back to the older shared `SNAPSHOT_STORAGE_*` / `AWS_*` variables if the dedicated report values are not set.
+
+### 3. Set the AI worker URL on the web service
+
+On the same `web` service:
+
+`AI_WORKER_URL=http://<ai-worker-service>.railway.internal:8000`
+
+The browser should not call the Python worker directly. The app now proxies AI analysis through `/api/audit-image` and report generation through `/api/reports/[id]/artifact`.
+
+### 4. Ensure the AI worker has a model key
+
+On the `ai-worker` service, set one of:
+
+`OPENAI_API_KEY=...`
+or
+`GEMINI_API_KEY=...`
+
+If both model keys are present, the worker now prefers Gemini by default. You can override the provider order with:
+`AI_PRIMARY_PROVIDER=gemini`
+or
+`AI_PRIMARY_PROVIDER=gpt`
+
+### 5. Test the deployed flow
+
+After both services redeploy:
+1. Open the Railway-hosted web app.
+2. Open or create a report in the audit workspace.
+3. Run AI analysis on selected snapshots.
+4. Generate the PDF.
+5. Confirm the report opens from the app-owned route `/api/reports/<id>/content`.
+6. Generate the PDF from the audit workspace.
+7. The current audit flow now finalizes the report automatically after successful artifact generation.
+8. Public content-route testing still requires a user with `publish_public_reports` such as `admin` or `super_admin`.
+
+### 6. Current storage behavior
+
+The app currently uses a backend proxy pattern for report delivery:
+1. the PDF is generated by the AI worker
+2. the web app uploads it into the bucket
+3. the report row stores the app content route plus artifact metadata
+4. download/display flows read the object back through the app routes
+This is a good fit for Railway because private buckets can stay private while the app enforces auth and publication rules.

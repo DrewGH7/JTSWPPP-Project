@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+python-multipart
+psycopg2-binary
+openai
+pdfkit
+python-dotenv
+jinja2
+requests
+pydantic
+pydantic-settings
+Pillow
+google-genai
+tenacity
+pillow-heif

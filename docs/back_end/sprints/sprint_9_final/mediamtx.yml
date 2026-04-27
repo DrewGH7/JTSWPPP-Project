@@ -1,0 +1,26 @@
+# MediaMTX Configuration for RTSP Input → WebRTC Output
+# See: https://github.com/bluenviron/mediamtx
+
+logLevel: debug
+
+paths:
+  TestCam1: # Example use http://localhost:8889/TestCam1 to view via WebRTC
+    # Reolink camera RTSP source
+    source: rtsp://admin:jtswppp1@92.112.51.158/h264Preview_01_sub
+    # Force TCP transport — Reolink cameras often drop UDP connections (EOF)
+    sourceProtocol: tcp
+    sourceOnDemand: yes
+    sourceOnDemandStartTimeout: 30s
+
+  TestCam2:
+    # Reolink camera RTSP source
+    source: rtsp://admin:jtswppp1@92.112.51.133/h264Preview_01_sub
+    # Force TCP transport — Reolink cameras often drop UDP connections (EOF)
+    sourceProtocol: tcp
+    sourceOnDemand: yes
+    sourceOnDemandStartTimeout: 30s
+
+api: yes
+# Address of the Control API listener.
+apiAddress: :9997
+

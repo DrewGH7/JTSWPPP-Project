@@ -1,0 +1,7 @@
+# Shared Railway deploy settings for the JT-SWPPP app.
+# Intentionally omit startCommand here so the web service and a future cleanup cron service
+# can use different service-level start commands while sharing the same repository.
+
+[deploy]
+preDeployCommand = "pnpm run db:migrate"
+healthcheckPath = "/"
